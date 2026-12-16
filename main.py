@@ -78,7 +78,7 @@ class ChristmasApp:
 
         ttk.Button(
             frame,
-            text="Začít hrať",
+            text="Začít hrát",
             style="Primary.TButton",
             command=start_game,
         ).pack(pady=18)
@@ -151,7 +151,7 @@ class ChristmasApp:
             wrong_answer = (question.correct_answer + 1) % 3
             answer(wrong_answer)
 
-        timeout_id[0] = self.root.after(15000, timeout_question)
+        timeout_id[0] = self.root.after(10000, timeout_question)
 
         for answer_index, option in enumerate(question.options):
             answer_button = ttk.Button(
@@ -550,7 +550,9 @@ WEB_HTML = r"""<!DOCTYPE html>
       width: 100%;
       max-height: calc(100vh - 116px);
       overflow-y: auto;
-      background: rgba(255,250,240,.97);
+      background:
+        linear-gradient(145deg, rgba(235,246,239,.98), rgba(255,250,232,.98)),
+        #fffaf0;
       border: 7px solid rgba(255,250,240,.96);
       outline: 3px solid rgba(229,185,92,.95);
       outline-offset: -14px;
@@ -582,6 +584,9 @@ WEB_HTML = r"""<!DOCTYPE html>
       font-size: clamp(28px, 5vw, 44px);
       letter-spacing: -.04em;
     }
+    h1, h2 {
+      text-shadow: 0 1px 0 rgba(255,255,255,.8);
+    }
     h2 { color: var(--forest); margin: 10px 0; }
     input {
       width: min(420px, 100%);
@@ -599,22 +604,29 @@ WEB_HTML = r"""<!DOCTYPE html>
       margin: 8px 0;
       padding: 14px 18px;
       border: 0;
-      border-radius: 12px;
+      border-radius: 14px;
       background: linear-gradient(135deg, var(--emerald), var(--forest));
       color: white;
       font-size: 15px;
       font-weight: 750;
       cursor: pointer;
-      transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
+      border: 1px solid rgba(255,255,255,.16);
+      box-shadow: 0 8px 18px rgba(22,55,42,.10);
+      transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease, filter .15s ease;
     }
-    button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(22,55,42,.20); }
+    button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 28px rgba(22,55,42,.24);
+      filter: saturate(1.08);
+    }
     button:disabled { background: #b9c2bd; cursor: not-allowed; opacity: .75; }
     .answer {
       position: relative;
-      background: white;
+      background: rgba(255,255,255,.88);
       color: var(--forest);
       border: 2px solid #bdd1c5;
       padding-right: 58px;
+      backdrop-filter: blur(8px);
     }
     .answer-marker.answer-position {
       position: absolute;
@@ -784,9 +796,10 @@ WEB_HTML = r"""<!DOCTYPE html>
     .status-chip {
       padding: 10px;
       border-radius: 12px;
-      background: var(--mint);
+      background: rgba(233,244,238,.92);
       color: var(--forest);
       font-weight: 800;
+      border: 1px solid rgba(40,117,87,.10);
     }
     .status-chip.timer {
       color: #84253a;
@@ -800,9 +813,10 @@ WEB_HTML = r"""<!DOCTYPE html>
       justify-content: space-between;
       margin: 10px 0;
       padding: 12px 14px;
-      border: 1px solid #dde8e1;
-      border-radius: 14px;
-      background: white;
+      border: 1px solid rgba(40,117,87,.12);
+      border-radius: 16px;
+      background: rgba(255,255,255,.82);
+      backdrop-filter: blur(8px);
     }
     .shop-row span { text-align: left; font-weight: 700; }
     .shop-row button { width: auto; min-width: 150px; margin: 0; }
@@ -815,8 +829,9 @@ WEB_HTML = r"""<!DOCTYPE html>
     .profile-card {
       padding: 18px 12px;
       border-radius: 16px;
-      background: var(--mint);
-      border: 1px solid #cce2d5;
+      background: linear-gradient(145deg, rgba(233,244,238,.98), rgba(250,247,224,.96));
+      border: 1px solid rgba(40,117,87,.16);
+      box-shadow: 0 8px 20px rgba(22,55,42,.07);
     }
     .profile-card strong {
       display: block;
@@ -838,24 +853,64 @@ WEB_HTML = r"""<!DOCTYPE html>
       padding: 9px 13px;
       font-weight: 800;
     }
-    .success-ring {
-      width: 130px;
-      height: 130px;
-      margin: 18px auto;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      background: conic-gradient(var(--emerald) var(--progress), #dce8e1 0);
-      position: relative;
+    .success-meter {
+      width: min(520px, 100%);
+      margin: 18px auto 22px;
     }
-    .success-ring::before {
+    .success-meter-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      color: var(--forest);
+      font-weight: 800;
+    }
+    .success-meter-top strong {
+      font-size: 26px;
+      font-variant-numeric: tabular-nums;
+    }
+    .success-track {
+      position: relative;
+      height: 30px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: rgba(220,232,225,.95);
+      border: 1px solid rgba(22,55,42,.10);
+      box-shadow: inset 0 3px 8px rgba(22,55,42,.08);
+    }
+    .success-track::before {
       content: "";
       position: absolute;
-      inset: 11px;
-      border-radius: 50%;
-      background: var(--cream);
+      inset: 0;
+      z-index: 2;
+      background:
+        linear-gradient(90deg, transparent calc(25% - 1px), rgba(22,55,42,.28) calc(25% - 1px), rgba(22,55,42,.28) 25%, transparent 25%, transparent calc(50% - 1px), rgba(22,55,42,.28) calc(50% - 1px), rgba(22,55,42,.28) 50%, transparent 50%, transparent calc(75% - 1px), rgba(22,55,42,.28) calc(75% - 1px), rgba(22,55,42,.28) 75%, transparent 75%);
+      pointer-events: none;
     }
-    .success-ring span { position: relative; font-size: 28px; font-weight: 900; color: var(--forest); }
+    .success-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #bd3145, #d89b45 48%, #27a05b);
+      background-size: 300% 100%;
+      box-shadow: 0 5px 16px rgba(39,160,91,.20);
+      transition:
+        width 1.8s cubic-bezier(.22,.75,.22,1),
+        background-position 1.8s ease,
+        filter .35s ease;
+    }
+    .success-marks {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin-top: 7px;
+      color: #62736b;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .success-marks span:nth-child(1) { text-align: left; padding-left: 22%; }
+    .success-marks span:nth-child(2) { text-align: center; }
+    .success-marks span:nth-child(3) { text-align: right; padding-right: 22%; }
     @media (max-width: 620px) {
       body { padding: 12px; }
       .frame-shell {
@@ -900,7 +955,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         <div class="status-chip" id="question-number"></div>
         <div class="status-chip" id="player"></div>
         <div class="status-chip" id="gifts"></div>
-        <div class="status-chip timer" id="question-timer">15 s</div>
+        <div class="status-chip timer" id="question-timer">10 s</div>
       </div>
       <h2 id="question-text"></h2>
       <div id="answers"></div>
@@ -920,7 +975,20 @@ WEB_HTML = r"""<!DOCTYPE html>
     <section id="profile-screen" class="hidden">
       <h1>✦ Vánoční profil hráče ✦</h1>
       <h2 id="profile-name"></h2>
-      <div class="success-ring" id="success-ring"><span id="profile-percent"></span></div>
+      <div class="success-meter">
+        <div class="success-meter-top">
+          <span>Procentuální úspěšnost</span>
+          <strong id="profile-percent">0 %</strong>
+        </div>
+        <div class="success-track" id="success-track">
+          <div class="success-fill" id="success-fill"></div>
+        </div>
+        <div class="success-marks" aria-hidden="true">
+          <span>25 %</span>
+          <span>50 %</span>
+          <span>75 %</span>
+        </div>
+      </div>
       <div class="profile-grid">
         <div class="profile-card">Správné odpovědi<strong id="profile-correct"></strong></div>
         <div class="profile-card">Špatné odpovědi<strong id="profile-wrong"></strong></div>
@@ -1083,9 +1151,9 @@ WEB_HTML = r"""<!DOCTYPE html>
       if (questionTimerInterval !== null) window.clearInterval(questionTimerInterval);
       if (questionAutoAdvanceTimeout !== null) window.clearTimeout(questionAutoAdvanceTimeout);
       questionAnswered = false;
-      let secondsLeft = 15;
+      let secondsLeft = 10;
       const timer = document.getElementById("question-timer");
-      timer.textContent = "15 s";
+      timer.textContent = "10 s";
 
       questionTimerInterval = window.setInterval(() => {
         secondsLeft -= 1;
@@ -1228,6 +1296,59 @@ WEB_HTML = r"""<!DOCTYPE html>
       renderShop(state);
     }
 
+    function successColor(percent) {
+      if (percent < 25) return "#bd3145";
+      if (percent < 50) return "#d28745";
+      if (percent < 75) return "#d4a947";
+      return "#27a05b";
+    }
+
+    function animateSuccessMeter(targetPercent) {
+      const fill = document.getElementById("success-fill");
+      const percentLabel = document.getElementById("profile-percent");
+      const checkpoints = [25, 50, 75];
+      let current = 0;
+      let frameId = null;
+
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
+      fill.style.width = "0%";
+      fill.style.backgroundPosition = "100% 50%";
+      percentLabel.textContent = "0 %";
+
+      function step() {
+        const remaining = targetPercent - current;
+        if (remaining <= 0.1) {
+          current = targetPercent;
+        } else {
+          current += Math.max(0.1, remaining / 12);
+        }
+
+        const rounded = Math.round(current);
+        fill.style.width = `${current}%`;
+        fill.style.filter = `hue-rotate(${(rounded - 50) * 0.35}deg) saturate(1.08)`;
+        fill.style.backgroundPosition = `${100 - current}% 50%`;
+        percentLabel.textContent = `${rounded} %`;
+        percentLabel.style.color = successColor(current);
+
+        checkpoints.forEach(mark => {
+          if (rounded >= mark) {
+            percentLabel.dataset[`passed${mark}`] = "true";
+          }
+        });
+
+        if (current < targetPercent) {
+          frameId = window.requestAnimationFrame(step);
+        } else {
+          fill.style.filter = "saturate(1.12)";
+        }
+      }
+
+      window.requestAnimationFrame(() => {
+        fill.style.width = `${targetPercent}%`;
+        frameId = window.requestAnimationFrame(step);
+      });
+    }
+
     async function finishProfile() {
       const state = await post("/api/profile");
       shopScreen.classList.add("hidden");
@@ -1238,14 +1359,9 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("profile-wrong").textContent = state.wrong_answers;
       document.getElementById("profile-success").textContent =
         `${state.success_percent.toFixed(1)} %`;
-      document.getElementById("profile-percent").textContent =
-        `${state.success_percent.toFixed(0)} %`;
       document.getElementById("profile-gifts").textContent = state.gifts;
       document.getElementById("profile-time").textContent = state.elapsed_text;
-      document.getElementById("success-ring").style.setProperty(
-        "--progress",
-        `${state.success_percent * 3.6}deg`
-      );
+      animateSuccessMeter(state.success_percent);
 
       const rewardList = document.getElementById("profile-rewards");
       rewardList.replaceChildren();

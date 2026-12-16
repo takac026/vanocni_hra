@@ -22,7 +22,7 @@ Hlavní box je zvětšený a stojí ve vnější vánočním rámu. Webové poza
 
 Po kliknutí na dárek se nad místem sebrání krátce zobrazí `+1`. Ve všech třech odpovědích se po kliknutí objeví symbol v pravém rohu: zelená fajfka u správné odpovědi a červený křížek u špatných odpovědí. Po poslední otázce se všechny létající dárky odstraní a již se nově nezobrazí.
 
-Na každou otázku je limit 15 sekund. Po zvolené odpovědi hra automaticky pokračuje po 1 sekundě. Pokud čas vyprší, odpověď se započítá jako špatná a hra také automaticky pokračuje po 1 sekundě.
+Na každou otázku je limit 10 sekund. Po zvolené odpovědi hra automaticky pokračuje po 1 sekundě. Pokud čas vyprší, odpověď se započítá jako špatná a hra také automaticky pokračuje po 1 sekundě.
 
 Sníh se skládá z náhodně rozmístěných částic různých velikostí, výšek a rychlostí. Finální profil uvádí celkový čas, který hráč potřeboval k dokončení kvízu.
 
