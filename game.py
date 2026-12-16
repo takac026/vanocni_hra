@@ -3,6 +3,13 @@ from random import shuffle
 from time import monotonic
 
 
+DIFFICULTIES = {
+    "Lehká": {"seconds": 15, "gift_multiplier": 2.0},
+    "Střední": {"seconds": 10, "gift_multiplier": 1.0},
+    "Těžká": {"seconds": 5, "gift_multiplier": 0.5},
+}
+
+
 @dataclass(frozen=True)
 class Question:
     text: str
@@ -14,6 +21,7 @@ class Question:
 class Reward:
     name: str
     cost: int
+    icon: str = "🎁"
 
 
 QUESTIONS = (
@@ -36,21 +44,27 @@ QUESTIONS = (
 
 
 REWARDS = (
-    Reward("Vánoční samolepky", 2),
-    Reward("Čokoládový Santův lízátko", 3),
-    Reward("Malý vánoční pytlíček", 5),
-    Reward("Dárkový poukaz 50 Kč", 8),
-    Reward("Tajná vánoční odměna", 12),
+    Reward("Vánoční samolepky", 2, "✨"),
+    Reward("Čokoládový Santův lízátko", 3, "🍭"),
+    Reward("Malý vánoční pytlíček", 5, "🎒"),
+    Reward("Dárkový poukaz 50 Kč", 8, "🎟️"),
+    Reward("Tajná vánoční odměna", 12, "❓"),
 )
 
 
 class ChristmasGame:
-    def __init__(self) -> None:
+    def __init__(self, difficulty: str = "Střední") -> None:
+        if difficulty not in DIFFICULTIES:
+            difficulty = "Střední"
+        self.difficulty = difficulty
+        self.answer_seconds = DIFFICULTIES[difficulty]["seconds"]
+        self.gift_multiplier = DIFFICULTIES[difficulty]["gift_multiplier"]
         self.gifts = 0
         self.earned_gifts = 0
         self.answered = 0
         self.wrong_answers = 0
         self.selected_rewards: list[Reward] = []
+        self.background_gifts = 0
         self.started_at = monotonic()
         self.finished_at: float | None = None
 
@@ -95,3 +109,4 @@ class ChristmasGame:
 
     def collect_gift(self) -> None:
         self.gifts += 1
+        self.background_gifts += 1

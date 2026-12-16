@@ -20,6 +20,7 @@ class ChristmasApp:
         self.questions: list = []
         self.question_index = 0
         self.name = ""
+        self.difficulty = "Střední"
 
         style = ttk.Style(self.root)
         style.theme_use("clam")
@@ -65,13 +66,37 @@ class ChristmasApp:
         error_label = ttk.Label(frame, text="", style="Text.TLabel", foreground="#b42318")
         error_label.pack(pady=8)
 
+        ttk.Label(
+            frame,
+            text="Vyber obtížnost:",
+            style="Heading.TLabel",
+        ).pack(pady=(6, 8))
+
+        difficulty_var = tk.StringVar(value="Střední")
+        difficulty_row = ttk.Frame(frame, style="Main.TFrame")
+        difficulty_row.pack(pady=4)
+        difficulty_descriptions = (
+            ("Lehká", "Lehká • 15 s"),
+            ("Střední", "Střední • 10 s"),
+            ("Těžká", "Těžká • 5 s"),
+        )
+        for difficulty, label in difficulty_descriptions:
+            ttk.Radiobutton(
+                difficulty_row,
+                text=label,
+                value=difficulty,
+                variable=difficulty_var,
+                style="TRadiobutton",
+            ).pack(side="left", padx=8)
+
         def start_game(event=None) -> None:
             name = name_entry.get().strip()
             if not name:
                 error_label.configure(text="Prosím zadej své jméno.")
                 return
             self.name = name
-            self.game = ChristmasGame()
+            self.difficulty = difficulty_var.get()
+            self.game = ChristmasGame(self.difficulty)
             self.questions = self.game.start()
             self.question_index = 0
             self.show_question()
@@ -111,6 +136,7 @@ class ChristmasApp:
         ).pack(side="left")
         answer_buttons: list[tuple[ttk.Button, str, int]] = []
         timeout_id = [None]
+        advance_id = [None]
 
         def answer(selected_answer: int) -> None:
             if hasattr(answer, "answered") and answer.answered:
@@ -141,7 +167,7 @@ class ChristmasApp:
             feedback_label.configure(text=feedback, foreground=color)
             gift_label.configure(text=f"🎁 Momentálně máš {self.game.gifts} dárků.")
             next_button.configure(state="normal")
-            self.root.after(1000, next_question)
+            advance_id[0] = self.root.after(1000, next_question)
 
         answer.answered = False
 
@@ -151,7 +177,10 @@ class ChristmasApp:
             wrong_answer = (question.correct_answer + 1) % 3
             answer(wrong_answer)
 
-        timeout_id[0] = self.root.after(10000, timeout_question)
+        timeout_id[0] = self.root.after(
+            self.game.answer_seconds * 1000,
+            timeout_question,
+        )
 
         for answer_index, option in enumerate(question.options):
             answer_button = ttk.Button(
@@ -182,12 +211,21 @@ class ChristmasApp:
             else:
                 self.show_shop()
 
+        def skip_question() -> None:
+            if not answer.answered:
+                timeout_question()
+            else:
+                if advance_id[0] is not None:
+                    self.root.after_cancel(advance_id[0])
+                    advance_id[0] = None
+                next_question()
+
         next_button = ttk.Button(
             frame,
-            text="Další otázka",
+            text="Přeskočit otázku",
             style="Primary.TButton",
-            command=next_question,
-            state="disabled",
+            command=skip_question,
+            state="normal",
         )
         next_button.pack(pady=12)
 
@@ -246,6 +284,11 @@ class ChristmasApp:
             row.pack(fill="x", pady=5)
             ttk.Label(
                 row,
+                text=reward.icon,
+                style="Heading.TLabel",
+            ).pack(side="left", padx=(0, 10))
+            ttk.Label(
+                row,
                 text=f"{reward.name}",
                 style="Text.TLabel",
             ).pack(side="left", expand=True)
@@ -259,6 +302,13 @@ class ChristmasApp:
             reward_buttons.append((button, reward))
 
         update_reward_buttons()
+
+        ttk.Label(
+            frame,
+            text="Děkujeme za hraní a veselé Vánoce! 🎄",
+            style="Heading.TLabel",
+            justify="center",
+        ).pack(pady=(14, 2))
 
         ttk.Button(
             frame,
@@ -294,6 +344,8 @@ class ChristmasApp:
             ("Špatné odpovědi", str(self.game.wrong_answers)),
             ("Procentuální úspěšnost", f"{self.game.success_percent():.1f} %"),
             ("Celkový čas", self.game.elapsed_text()),
+            ("Dárky sebrané na pozadí", str(self.game.background_gifts)),
+            ("Obtížnost", self.game.difficulty),
         )
         for label, value in stats:
             row = ttk.Frame(profile, style="Main.TFrame")
@@ -305,17 +357,23 @@ class ChristmasApp:
         ttk.Label(profile, text="Vybrané odměny", style="Heading.TLabel").pack(pady=(0, 8))
         if self.game.selected_rewards:
             for reward in self.game.selected_rewards:
-                ttk.Label(
-                    profile,
-                    text=f"🎁 {reward.name}",
-                    style="Text.TLabel",
-                ).pack(pady=3)
+                reward_row = ttk.Frame(profile, style="Main.TFrame")
+                reward_row.pack(pady=3)
+                ttk.Label(reward_row, text=reward.icon, style="Heading.TLabel").pack(side="left", padx=(0, 8))
+                ttk.Label(reward_row, text=reward.name, style="Text.TLabel").pack(side="left")
         else:
             ttk.Label(
                 profile,
                 text="Žádné odměny nebyly vybrány.",
                 style="Text.TLabel",
             ).pack(pady=3)
+
+        ttk.Label(
+            frame,
+            text="Děkujeme za hraní a veselé Vánoce! 🎄",
+            style="Heading.TLabel",
+            justify="center",
+        ).pack(pady=(10, 2))
 
         ttk.Button(
             frame,
@@ -639,6 +697,62 @@ WEB_HTML = r"""<!DOCTYPE html>
     .status { color: var(--emerald); font-weight: 800; }
     .error { color: var(--red); font-weight: 800; }
     .hidden { display: none; }
+    .difficulty-options {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 8px 0 18px;
+    }
+    .difficulty-btn {
+      background: rgba(255,255,255,.82);
+      color: var(--forest);
+      border: 2px solid #bdd1c5;
+      margin: 0;
+    }
+    .difficulty-btn.selected {
+      background: linear-gradient(135deg, var(--emerald), var(--forest));
+      color: white;
+      border-color: var(--emerald);
+      box-shadow: 0 10px 22px rgba(22,55,42,.18);
+    }
+    .screen-reveal {
+      animation: screenReveal .85s cubic-bezier(.18,.78,.24,1) both;
+    }
+    .screen-reveal > * {
+      opacity: 0;
+      transform: translateY(14px);
+      animation: revealItem .58s cubic-bezier(.18,.78,.24,1) forwards;
+    }
+    .screen-reveal > *:nth-child(1) { animation-delay: .06s; }
+    .screen-reveal > *:nth-child(2) { animation-delay: .16s; }
+    .screen-reveal > *:nth-child(3) { animation-delay: .26s; }
+    .screen-reveal > *:nth-child(4) { animation-delay: .36s; }
+    .screen-reveal > *:nth-child(5) { animation-delay: .46s; }
+    .screen-reveal > *:nth-child(n+6) { animation-delay: .56s; }
+    @keyframes screenReveal {
+      from {
+        opacity: 0;
+        transform: scale(.985) translateY(12px);
+        filter: blur(5px);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+        filter: blur(0);
+      }
+    }
+    @keyframes revealItem {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .thank-you {
+      margin: 18px 0 4px;
+      color: var(--forest);
+      font-size: 15px;
+      font-weight: 800;
+    }
     .decor-layer {
       position: fixed;
       inset: 0;
@@ -819,6 +933,49 @@ WEB_HTML = r"""<!DOCTYPE html>
       backdrop-filter: blur(8px);
     }
     .shop-row span { text-align: left; font-weight: 700; }
+    .shop-icon {
+      display: grid;
+      place-items: center;
+      width: 58px;
+      height: 58px;
+      flex: 0 0 58px;
+      border-radius: 16px;
+      background: linear-gradient(145deg, #fff8dc, #edf6ef);
+      border: 1px solid rgba(229,185,92,.45);
+      font-size: 34px;
+      filter: drop-shadow(0 6px 8px rgba(22,55,42,.12));
+      animation: rewardBounce 2.8s ease-in-out infinite;
+    }
+    .shop-name { flex: 1; }
+    @keyframes rewardBounce {
+      0%, 100% { transform: translateY(0) rotate(-2deg); }
+      50% { transform: translateY(-5px) rotate(3deg); }
+    }
+    .profile-reward {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      border-radius: 999px;
+      background: #fff3ca;
+      border: 1px solid #e9cb7e;
+      color: #725319;
+      padding: 7px 13px 7px 8px;
+      font-weight: 800;
+      animation: rewardEntrance .55s cubic-bezier(.18,.78,.24,1) both;
+    }
+    .profile-reward-icon {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: white;
+      font-size: 23px;
+    }
+    @keyframes rewardEntrance {
+      from { opacity: 0; transform: translateY(10px) scale(.8); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
     .shop-row button { width: auto; min-width: 150px; margin: 0; }
     .profile-grid {
       display: grid;
@@ -947,6 +1104,12 @@ WEB_HTML = r"""<!DOCTYPE html>
       <h2>Jak se jmenuješ?</h2>
       <input id="name" type="text" autocomplete="name" placeholder="Tvé jméno">
       <p id="name-error" class="error"></p>
+      <h2>Vyber obtížnost</h2>
+      <div class="difficulty-options" id="difficulty-options">
+        <button class="difficulty-btn" data-difficulty="Lehká">Lehká<br><strong>15 s</strong></button>
+        <button class="difficulty-btn selected" data-difficulty="Střední">Střední<br><strong>10 s</strong></button>
+        <button class="difficulty-btn" data-difficulty="Těžká">Těžká<br><strong>5 s</strong></button>
+      </div>
       <button id="start">Začít hrať</button>
     </section>
 
@@ -960,7 +1123,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       <h2 id="question-text"></h2>
       <div id="answers"></div>
       <p id="feedback"></p>
-      <button id="next" disabled>Další otázka</button>
+      <button id="next" disabled>Přeskočit otázku</button>
     </section>
 
     <section id="shop-screen" class="hidden">
@@ -969,6 +1132,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       <p class="status" id="shop-gifts"></p>
       <div id="shop"></div>
       <p id="shop-message"></p>
+      <p class="thank-you">Děkujeme za hraní a veselé Vánoce! 🎄</p>
       <button id="finish">Dokončit výběr a zobrazit profil</button>
     </section>
 
@@ -995,9 +1159,12 @@ WEB_HTML = r"""<!DOCTYPE html>
         <div class="profile-card">Úspěšnost<strong id="profile-success"></strong></div>
         <div class="profile-card">Zbývající dárky<strong id="profile-gifts"></strong></div>
         <div class="profile-card">Celkový čas<strong id="profile-time"></strong></div>
+        <div class="profile-card">Dárky sebrané na pozadí<strong id="profile-background-gifts"></strong></div>
+        <div class="profile-card">Obtížnost<strong id="profile-difficulty"></strong></div>
       </div>
       <h2>Vybrané odměny</h2>
       <div class="reward-list" id="profile-rewards"></div>
+      <p class="thank-you">Děkujeme za hraní a veselé Vánoce! 🎄</p>
       <button onclick="location.reload()">Hrát znovu</button>
     </section>
   </main>
@@ -1009,6 +1176,7 @@ WEB_HTML = r"""<!DOCTYPE html>
     const profileScreen = document.getElementById("profile-screen");
     const nameInput = document.getElementById("name");
     const decorLayer = document.getElementById("decor-layer");
+    let selectedDifficulty = "Střední";
     let giftSpawnInterval = null;
     let giftsEnabled = true;
     let questionTimerInterval = null;
@@ -1123,8 +1291,6 @@ WEB_HTML = r"""<!DOCTYPE html>
 
     spawnSnow();
     spawnDecorations();
-    giftSpawnInterval = window.setInterval(spawnGift, 8500);
-    window.setTimeout(spawnGift, 1600);
 
     async function post(url, body = {}) {
       const response = await fetch(url, {
@@ -1141,7 +1307,12 @@ WEB_HTML = r"""<!DOCTYPE html>
         document.getElementById("name-error").textContent = "Prosím zadej své jméno.";
         return;
       }
-      const state = await post("/api/start", {name});
+      const state = await post("/api/start", {name, difficulty: selectedDifficulty});
+      const baseGiftInterval = 8500;
+      const giftInterval = baseGiftInterval / state.gift_multiplier;
+      if (giftSpawnInterval !== null) window.clearInterval(giftSpawnInterval);
+      giftSpawnInterval = window.setInterval(spawnGift, giftInterval);
+      window.setTimeout(spawnGift, giftInterval * 0.19);
       nameScreen.classList.add("hidden");
       gameScreen.classList.remove("hidden");
       renderQuestion(state);
@@ -1151,9 +1322,9 @@ WEB_HTML = r"""<!DOCTYPE html>
       if (questionTimerInterval !== null) window.clearInterval(questionTimerInterval);
       if (questionAutoAdvanceTimeout !== null) window.clearTimeout(questionAutoAdvanceTimeout);
       questionAnswered = false;
-      let secondsLeft = 10;
+      let secondsLeft = state.answer_seconds;
       const timer = document.getElementById("question-timer");
-      timer.textContent = "10 s";
+      timer.textContent = `${state.answer_seconds} s`;
 
       questionTimerInterval = window.setInterval(() => {
         secondsLeft -= 1;
@@ -1174,7 +1345,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("gifts").textContent = `🎁 Dárky: ${state.gifts}`;
       document.getElementById("question-text").textContent = state.question.text;
       document.getElementById("feedback").textContent = "";
-      document.getElementById("next").disabled = true;
+      document.getElementById("next").disabled = false;
 
       const answers = document.getElementById("answers");
       answers.replaceChildren();
@@ -1260,8 +1431,17 @@ WEB_HTML = r"""<!DOCTYPE html>
         gameScreen.classList.add("hidden");
         shopScreen.classList.remove("hidden");
         renderShop(state);
+        revealScreen(shopScreen);
       } else {
         renderQuestion(state);
+      }
+    }
+
+    function skipQuestion() {
+      if (!questionAnswered) {
+        timeOutQuestion();
+      } else {
+        nextQuestion();
       }
     }
 
@@ -1275,13 +1455,17 @@ WEB_HTML = r"""<!DOCTYPE html>
       state.rewards.forEach((reward, index) => {
         const row = document.createElement("div");
         row.className = "shop-row";
+        const icon = document.createElement("span");
+        icon.className = "shop-icon";
+        icon.textContent = reward.icon;
         const label = document.createElement("span");
+        label.className = "shop-name";
         label.textContent = `${reward.name} – ${reward.cost} dárků`;
         const button = document.createElement("button");
         button.textContent = "Získat";
         button.disabled = reward.cost > state.gifts;
         button.onclick = () => buy(index);
-        row.append(label, button);
+        row.append(icon, label, button);
         shop.appendChild(row);
       });
     }
@@ -1294,6 +1478,12 @@ WEB_HTML = r"""<!DOCTYPE html>
       message.textContent = state.message;
       message.className = state.success ? "status" : "error";
       renderShop(state);
+    }
+
+    function revealScreen(screen) {
+      screen.classList.remove("screen-reveal");
+      void screen.offsetWidth;
+      screen.classList.add("screen-reveal");
     }
 
     function successColor(percent) {
@@ -1353,6 +1543,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       const state = await post("/api/profile");
       shopScreen.classList.add("hidden");
       profileScreen.classList.remove("hidden");
+      revealScreen(profileScreen);
       document.getElementById("profile-name").textContent = state.name;
       document.getElementById("profile-correct").textContent =
         `${state.correct_answers} z 15`;
@@ -1361,6 +1552,9 @@ WEB_HTML = r"""<!DOCTYPE html>
         `${state.success_percent.toFixed(1)} %`;
       document.getElementById("profile-gifts").textContent = state.gifts;
       document.getElementById("profile-time").textContent = state.elapsed_text;
+      document.getElementById("profile-background-gifts").textContent =
+        state.background_gifts;
+      document.getElementById("profile-difficulty").textContent = state.difficulty;
       animateSuccessMeter(state.success_percent);
 
       const rewardList = document.getElementById("profile-rewards");
@@ -1373,18 +1567,31 @@ WEB_HTML = r"""<!DOCTYPE html>
       } else {
         state.rewards.forEach(reward => {
           const pill = document.createElement("span");
-          pill.className = "reward-pill";
-          pill.textContent = `🎁 ${reward}`;
+          pill.className = "profile-reward";
+          const icon = document.createElement("span");
+          icon.className = "profile-reward-icon";
+          icon.textContent = reward.icon;
+          const name = document.createElement("span");
+          name.textContent = reward.name;
+          pill.append(icon, name);
           rewardList.appendChild(pill);
         });
       }
     }
 
     document.getElementById("start").onclick = start;
+    document.querySelectorAll(".difficulty-btn").forEach(button => {
+      button.onclick = () => {
+        selectedDifficulty = button.dataset.difficulty;
+        document.querySelectorAll(".difficulty-btn").forEach(item => {
+          item.classList.toggle("selected", item === button);
+        });
+      };
+    });
     nameInput.addEventListener("keydown", event => {
       if (event.key === "Enter") start();
     });
-    document.getElementById("next").onclick = nextQuestion;
+    document.getElementById("next").onclick = skipQuestion;
     document.getElementById("finish").onclick = finishProfile;
   </script>
 </body>
@@ -1434,13 +1641,17 @@ class GameHandler(BaseHTTPRequestHandler):
             if not web_name:
                 self.send_json({"error": "Chybí jméno"}, 400)
                 return
-            web_game = ChristmasGame()
+            difficulty = str(payload.get("difficulty", "Střední"))
+            web_game = ChristmasGame(difficulty)
             web_questions = web_game.start()
             web_question_index = 0
             question = web_questions[0]
             self.send_json({
                 "name": web_name,
                 "gifts": web_game.gifts,
+                "difficulty": web_game.difficulty,
+                "answer_seconds": web_game.answer_seconds,
+                "gift_multiplier": web_game.gift_multiplier,
                 "question_index": web_question_index,
                 "question": {"text": question.text, "options": question.options},
             })
@@ -1486,7 +1697,7 @@ class GameHandler(BaseHTTPRequestHandler):
                     "name": web_name,
                     "gifts": web_game.gifts,
                     "earned_gifts": web_game.earned_gifts,
-                    "rewards": [{"name": reward.name, "cost": reward.cost} for reward in REWARDS],
+                    "rewards": [{"name": reward.name, "cost": reward.cost, "icon": reward.icon} for reward in REWARDS],
                 })
                 return
             question = web_questions[web_question_index]
@@ -1495,6 +1706,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "name": web_name,
                 "gifts": web_game.gifts,
                 "question_index": web_question_index,
+                "answer_seconds": web_game.answer_seconds,
                 "question": {"text": question.text, "options": question.options},
             })
             return
@@ -1517,7 +1729,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "name": web_name,
                 "gifts": web_game.gifts,
                 "earned_gifts": web_game.earned_gifts,
-                "rewards": [{"name": item.name, "cost": item.cost} for item in REWARDS],
+                "rewards": [{"name": item.name, "cost": item.cost, "icon": item.icon} for item in REWARDS],
             })
             return
 
@@ -1529,7 +1741,9 @@ class GameHandler(BaseHTTPRequestHandler):
                 "success_percent": web_game.success_percent(),
                 "gifts": web_game.gifts,
                 "elapsed_text": web_game.elapsed_text(),
-                "rewards": [reward.name for reward in web_game.selected_rewards],
+                "background_gifts": web_game.background_gifts,
+                "difficulty": web_game.difficulty,
+                "rewards": [{"name": reward.name, "icon": reward.icon} for reward in web_game.selected_rewards],
             })
             return
 
@@ -1540,7 +1754,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "name": web_name,
                 "gifts": web_game.gifts,
                 "earned_gifts": web_game.earned_gifts,
-                "rewards": [{"name": item.name, "cost": item.cost} for item in REWARDS],
+                "rewards": [{"name": item.name, "cost": item.cost, "icon": item.icon} for item in REWARDS],
             })
             return
 

@@ -26,6 +26,12 @@ Na každou otázku je limit 10 sekund. Po zvolené odpovědi hra automaticky pok
 
 Sníh se skládá z náhodně rozmístěných částic různých velikostí, výšek a rychlostí. Finální profil uvádí celkový čas, který hráč potřeboval k dokončení kvízu.
 
+Otázky lze kdykoli přeskočit tlačítkem „Přeskočit otázku“, i před odpovědí. Profil uvádí, kolik dárek hráč sebral v pozadí. Odemčené odměny se zobrazí jako animovaný seznam s vlastním obrázkem.
+
+Po zadání jména lze vybrat obtížnost: Lehká (15 sekund a 2× dárky), Střední (10 sekund a 1× dárky) nebo Těžká (5 sekund a 0.5× dárky).
+
+Po dokončení otázek se obchod s odměnami postupně rozbalí a poděkuje hráči za hraní. Přechod na finální profil má stejné odstupňované reveal animace.
+
 Na počítači s grafickým prostředím se otevře desktopové okno `tkinter`. Pokud hra běží ve vzdáleném prostředí bez displeje, automaticky se spustí webová verze na adrese `http://127.0.0.1:8000`. V Codespaces použij port 8000 z panelu portů.
 
 ## Testy

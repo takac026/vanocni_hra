@@ -4,6 +4,17 @@ from game import ChristmasGame, QUESTIONS, REWARDS
 
 
 class ChristmasGameTest(unittest.TestCase):
+    def test_difficulty_settings(self):
+        easy = ChristmasGame("Lehká")
+        medium = ChristmasGame("Střední")
+        hard = ChristmasGame("Těžká")
+
+        self.assertEqual(easy.answer_seconds, 15)
+        self.assertEqual(easy.gift_multiplier, 2.0)
+        self.assertEqual(medium.answer_seconds, 10)
+        self.assertEqual(medium.gift_multiplier, 1.0)
+        self.assertEqual(hard.answer_seconds, 5)
+        self.assertEqual(hard.gift_multiplier, 0.5)
     def test_there_are_exactly_fifteen_questions(self):
         self.assertEqual(len(QUESTIONS), 15)
 
@@ -61,6 +72,7 @@ class ChristmasGameTest(unittest.TestCase):
         game.collect_gift()
 
         self.assertEqual(game.gifts, 1)
+        self.assertEqual(game.background_gifts, 1)
 
     def test_elapsed_time_can_be_formatted(self):
         game = ChristmasGame()
