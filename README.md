@@ -20,7 +20,11 @@ Pozadí obsahuje větší množství různě natočených ozdob, perníků, sně
 
 Hlavní box je zvětšený a stojí ve vnější vánočním rámu. Webové pozadí obsahuje sníh, svítící měsíc, zasněžené kopce a stromy.
 
-Po kliknutí na dárek se nad místem sebrání krátce zobrazí `+1`. Vedle zodpovězené otázky se zobrazí zelená fajfka nebo červený křížek v kolečku. Po poslední otázce se všechny létající dárky odstraní a již se nově nezobrazí.
+Po kliknutí na dárek se nad místem sebrání krátce zobrazí `+1`. Ve všech třech odpovědích se po kliknutí objeví symbol v pravém rohu: zelená fajfka u správné odpovědi a červený křížek u špatných odpovědí. Po poslední otázce se všechny létající dárky odstraní a již se nově nezobrazí.
+
+Na každou otázku je limit 15 sekund. Po zvolené odpovědi hra automaticky pokračuje po 1 sekundě. Pokud čas vyprší, odpověď se započítá jako špatná a hra také automaticky pokračuje po 1 sekundě.
+
+Sníh se skládá z náhodně rozmístěných částic různých velikostí, výšek a rychlostí. Finální profil uvádí celkový čas, který hráč potřeboval k dokončení kvízu.
 
 Na počítači s grafickým prostředím se otevře desktopové okno `tkinter`. Pokud hra běží ve vzdáleném prostředí bez displeje, automaticky se spustí webová verze na adrese `http://127.0.0.1:8000`. V Codespaces použij port 8000 z panelu portů.
 

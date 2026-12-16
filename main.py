@@ -109,16 +109,16 @@ class ChristmasApp:
             justify="center",
             wraplength=520,
         ).pack(side="left")
-        answer_marker = ttk.Label(
-            question_row,
-            text="",
-            style="Heading.TLabel",
-            width=3,
-            anchor="center",
-        )
-        answer_marker.pack(side="left", padx=(10, 0))
+        answer_buttons: list[tuple[ttk.Button, str, int]] = []
+        timeout_id = [None]
 
         def answer(selected_answer: int) -> None:
+            if hasattr(answer, "answered") and answer.answered:
+                return
+            answer.answered = True
+            if timeout_id[0] is not None:
+                self.root.after_cancel(timeout_id[0])
+                timeout_id[0] = None
             for child in frame.winfo_children():
                 if isinstance(child, ttk.Button):
                     child.configure(state="disabled")
@@ -129,24 +129,39 @@ class ChristmasApp:
             if is_correct:
                 feedback = f"Správně, {self.name}! Získáváš 1 dárek."
                 color = "#24523a"
-                answer_marker.configure(text="● ✓", foreground="#27a05b")
             else:
                 feedback = f"Nesprávně. Správná odpověď je {correct_answer}. "
                 feedback += f"Získáváš 0 dárků."
                 color = "#b42318"
-                answer_marker.configure(text="● ×", foreground="#bd3145")
+
+            for answer_button, original_text, answer_index in answer_buttons:
+                symbol = "● ✓" if answer_index == question.correct_answer else "● ×"
+                answer_button.configure(text=f"{original_text}    {symbol}")
 
             feedback_label.configure(text=feedback, foreground=color)
             gift_label.configure(text=f"🎁 Momentálně máš {self.game.gifts} dárků.")
             next_button.configure(state="normal")
+            self.root.after(1000, next_question)
 
-        for option in question.options:
-            ttk.Button(
+        answer.answered = False
+
+        def timeout_question() -> None:
+            if answer.answered:
+                return
+            wrong_answer = (question.correct_answer + 1) % 3
+            answer(wrong_answer)
+
+        timeout_id[0] = self.root.after(15000, timeout_question)
+
+        for answer_index, option in enumerate(question.options):
+            answer_button = ttk.Button(
                 frame,
                 text=option,
                 style="Answer.TButton",
-                command=lambda selected=ord(option[0]) - ord("A"): answer(selected),
-            ).pack(fill="x", pady=6)
+                command=lambda selected=answer_index: answer(selected),
+            )
+            answer_button.pack(fill="x", pady=6)
+            answer_buttons.append((answer_button, option, answer_index))
 
         feedback_label = ttk.Label(
             frame,
@@ -260,6 +275,7 @@ class ChristmasApp:
         ).pack(pady=16)
 
     def show_profile(self) -> None:
+        self.game.finish()
         frame = self.clear_screen()
 
         ttk.Label(
@@ -277,6 +293,7 @@ class ChristmasApp:
             ("Správné odpovědi", f"{self.game.earned_gifts} z 15"),
             ("Špatné odpovědi", str(self.game.wrong_answers)),
             ("Procentuální úspěšnost", f"{self.game.success_percent():.1f} %"),
+            ("Celkový čas", self.game.elapsed_text()),
         )
         for label, value in stats:
             row = ttk.Frame(profile, style="Main.TFrame")
@@ -341,18 +358,6 @@ WEB_HTML = r"""<!DOCTYPE html>
       position: relative;
       overflow: hidden;
     }
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
-      z-index: 0;
-      pointer-events: none;
-      background:
-        linear-gradient(115deg, transparent 0 56%, rgba(255,255,255,.035) 56% 56.5%, transparent 56.5%),
-        radial-gradient(circle, rgba(255,255,255,.62) 0 1px, transparent 1.5px) 0 0 / 42px 42px,
-        radial-gradient(circle, rgba(255,255,255,.38) 0 1px, transparent 1.5px) 14px 19px / 67px 67px;
-      animation: snowDrift 18s linear infinite;
-    }
     .background-scenery {
       position: fixed;
       inset: 0;
@@ -370,6 +375,92 @@ WEB_HTML = r"""<!DOCTYPE html>
       background: radial-gradient(circle at 38% 34%, #fffdf2 0 7%, #f6ecc0 20%, #d8c98e 58%, rgba(216,201,142,.2) 70%);
       box-shadow: 0 0 36px rgba(255,246,195,.42);
       opacity: .88;
+    }
+    .cabin {
+      position: absolute;
+      right: 4%;
+      bottom: 12%;
+      width: 170px;
+      height: 110px;
+      border-radius: 4px 4px 10px 10px;
+      background:
+        linear-gradient(90deg, transparent 49%, rgba(94,48,28,.22) 49% 51%, transparent 51%) 0 0 / 28px 100%,
+        linear-gradient(135deg, #7a4933, #55301f);
+      box-shadow: 0 16px 30px rgba(0,0,0,.22);
+      opacity: .82;
+    }
+    .cabin::before {
+      content: "";
+      position: absolute;
+      left: -22px;
+      top: -48px;
+      width: 214px;
+      height: 74px;
+      clip-path: polygon(50% 0, 100% 82%, 94% 100%, 6% 100%, 0 82%);
+      background: linear-gradient(150deg, #eef5f1 0 58%, #b9cbc2 59%);
+      filter: drop-shadow(0 8px 8px rgba(0,0,0,.12));
+    }
+    .cabin::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 0;
+      width: 46px;
+      height: 64px;
+      transform: translateX(-50%);
+      border-radius: 22px 22px 4px 4px;
+      background: #3a241b;
+      box-shadow:
+        -58px 18px 0 -12px #e8c875,
+        58px 18px 0 -12px #e8c875;
+    }
+    .outdoor-tree {
+      position: absolute;
+      left: 7%;
+      bottom: 7%;
+      width: 170px;
+      height: 230px;
+      filter: drop-shadow(0 18px 16px rgba(0,0,0,.24));
+      opacity: .96;
+    }
+    .outdoor-tree::before {
+      content: "★";
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      top: -24px;
+      transform: translateX(-50%);
+      color: #f6cf67;
+      font-size: 38px;
+      text-shadow: 0 0 18px rgba(246,207,103,.7);
+    }
+    .outdoor-tree .tree-level {
+      position: absolute;
+      left: 50%;
+      width: var(--tree-width);
+      height: var(--tree-height);
+      transform: translateX(-50%);
+      top: var(--tree-top);
+      clip-path: polygon(50% 0, 100% 100%, 0 100%);
+      background:
+        radial-gradient(circle at 28% 45%, #c94f5b 0 5px, transparent 6px),
+        radial-gradient(circle at 68% 58%, #e3c56b 0 5px, transparent 6px),
+        radial-gradient(circle at 52% 78%, #82aee5 0 5px, transparent 6px),
+        linear-gradient(135deg, #2f7155, #123e2c);
+    }
+    .outdoor-tree .tree-level:nth-child(1) { --tree-width: 82px; --tree-height: 82px; --tree-top: 8px; }
+    .outdoor-tree .tree-level:nth-child(2) { --tree-width: 125px; --tree-height: 100px; --tree-top: 58px; }
+    .outdoor-tree .tree-level:nth-child(3) { --tree-width: 170px; --tree-height: 112px; --tree-top: 118px; }
+    .outdoor-tree::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -12px;
+      width: 48px;
+      height: 38px;
+      transform: translateX(-50%);
+      background: #5b3824;
+      border-radius: 4px;
     }
     .snow-hill {
       position: absolute;
@@ -518,7 +609,20 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
     button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(22,55,42,.20); }
     button:disabled { background: #b9c2bd; cursor: not-allowed; opacity: .75; }
-    .answer { background: white; color: var(--forest); border: 2px solid #bdd1c5; }
+    .answer {
+      position: relative;
+      background: white;
+      color: var(--forest);
+      border: 2px solid #bdd1c5;
+      padding-right: 58px;
+    }
+    .answer-marker.answer-position {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      margin: 0;
+    }
     .answer:hover { background: var(--mint); }
     .status { color: var(--emerald); font-weight: 800; }
     .error { color: var(--red); font-weight: 800; }
@@ -529,6 +633,18 @@ WEB_HTML = r"""<!DOCTYPE html>
       z-index: 0;
       pointer-events: none;
       overflow: hidden;
+    }
+    .snow-particle {
+      position: absolute;
+      z-index: 1;
+      top: -20px;
+      width: var(--snow-size);
+      height: var(--snow-size);
+      border-radius: 50%;
+      background: rgba(255,255,255,.92);
+      box-shadow: 0 0 5px rgba(255,255,255,.72);
+      pointer-events: none;
+      animation: naturalSnowFall var(--snow-duration) linear var(--snow-delay) infinite;
     }
     .card { position: relative; z-index: 2; }
     .decoration {
@@ -648,13 +764,20 @@ WEB_HTML = r"""<!DOCTYPE html>
       background: #bd3145;
       border: 2px solid #ffd0d7;
     }
-    @keyframes snowDrift {
-      from { transform: translate3d(0, -20px, 0); }
-      to { transform: translate3d(34px, 20px, 0); }
+    @keyframes naturalSnowFall {
+      0% {
+        transform: translate3d(0, -10vh, 0);
+        opacity: 0;
+      }
+      8% { opacity: .9; }
+      100% {
+        transform: translate3d(var(--snow-drift), 110vh, 0);
+        opacity: .65;
+      }
     }
     .top-status {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 10px;
       margin-bottom: 18px;
     }
@@ -664,6 +787,11 @@ WEB_HTML = r"""<!DOCTYPE html>
       background: var(--mint);
       color: var(--forest);
       font-weight: 800;
+    }
+    .status-chip.timer {
+      color: #84253a;
+      background: #fff0f1;
+      font-variant-numeric: tabular-nums;
     }
     .shop-row {
       display: flex;
@@ -746,6 +874,12 @@ WEB_HTML = r"""<!DOCTYPE html>
   <div class="decor-layer" id="decor-layer" aria-hidden="true"></div>
   <div class="background-scenery" aria-hidden="true">
     <div class="moon"></div>
+    <div class="cabin"></div>
+    <div class="outdoor-tree">
+      <div class="tree-level"></div>
+      <div class="tree-level"></div>
+      <div class="tree-level"></div>
+    </div>
     <div class="snow-hill"></div>
     <div class="snow-hill two"></div>
     <div class="background-pines"></div>
@@ -766,6 +900,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         <div class="status-chip" id="question-number"></div>
         <div class="status-chip" id="player"></div>
         <div class="status-chip" id="gifts"></div>
+        <div class="status-chip timer" id="question-timer">15 s</div>
       </div>
       <h2 id="question-text"></h2>
       <div id="answers"></div>
@@ -791,6 +926,7 @@ WEB_HTML = r"""<!DOCTYPE html>
         <div class="profile-card">Špatné odpovědi<strong id="profile-wrong"></strong></div>
         <div class="profile-card">Úspěšnost<strong id="profile-success"></strong></div>
         <div class="profile-card">Zbývající dárky<strong id="profile-gifts"></strong></div>
+        <div class="profile-card">Celkový čas<strong id="profile-time"></strong></div>
       </div>
       <h2>Vybrané odměny</h2>
       <div class="reward-list" id="profile-rewards"></div>
@@ -807,6 +943,22 @@ WEB_HTML = r"""<!DOCTYPE html>
     const decorLayer = document.getElementById("decor-layer");
     let giftSpawnInterval = null;
     let giftsEnabled = true;
+    let questionTimerInterval = null;
+    let questionAutoAdvanceTimeout = null;
+    let questionAnswered = false;
+
+    function spawnSnow() {
+      for (let i = 0; i < 90; i++) {
+        const flake = document.createElement("span");
+        flake.className = "snow-particle";
+        flake.style.left = `${Math.random() * 100}%`;
+        flake.style.setProperty("--snow-size", `${2 + Math.random() * 5}px`);
+        flake.style.setProperty("--snow-duration", `${7 + Math.random() * 11}s`);
+        flake.style.setProperty("--snow-delay", `${-Math.random() * 18}s`);
+        flake.style.setProperty("--snow-drift", `${-70 + Math.random() * 140}px`);
+        decorLayer.appendChild(flake);
+      }
+    }
 
     const decorationItems = [
       ["ornament", "12%", "18%", "#bd3145", "48px", "9s", "-18deg"],
@@ -901,6 +1053,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       if (!shopScreen.classList.contains("hidden")) renderShop(state);
     }
 
+    spawnSnow();
     spawnDecorations();
     giftSpawnInterval = window.setInterval(spawnGift, 8500);
     window.setTimeout(spawnGift, 1600);
@@ -927,6 +1080,26 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
 
     function renderQuestion(state) {
+      if (questionTimerInterval !== null) window.clearInterval(questionTimerInterval);
+      if (questionAutoAdvanceTimeout !== null) window.clearTimeout(questionAutoAdvanceTimeout);
+      questionAnswered = false;
+      let secondsLeft = 15;
+      const timer = document.getElementById("question-timer");
+      timer.textContent = "15 s";
+
+      questionTimerInterval = window.setInterval(() => {
+        secondsLeft -= 1;
+        timer.textContent = `${secondsLeft} s`;
+        if (secondsLeft <= 5) timer.style.color = "#bd3145";
+        else timer.style.color = "#84253a";
+
+        if (secondsLeft <= 0 && !questionAnswered) {
+          window.clearInterval(questionTimerInterval);
+          questionTimerInterval = null;
+          timeOutQuestion();
+        }
+      }, 1000);
+
       document.getElementById("question-number").textContent =
         `Otázka ${state.question_index + 1}/15`;
       document.getElementById("player").textContent = `Hráč: ${state.name}`;
@@ -947,6 +1120,12 @@ WEB_HTML = r"""<!DOCTYPE html>
     }
 
     async function answer(index) {
+      if (questionAnswered) return;
+      questionAnswered = true;
+      if (questionTimerInterval !== null) {
+        window.clearInterval(questionTimerInterval);
+        questionTimerInterval = null;
+      }
       const state = await post("/api/answer", {index});
       const feedback = document.getElementById("feedback");
       feedback.textContent = state.feedback;
@@ -955,14 +1134,53 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.querySelectorAll(".answer").forEach(button => button.disabled = true);
       document.getElementById("next").disabled = false;
 
-      const marker = document.createElement("span");
-      marker.className = `answer-marker ${state.correct ? "correct" : "wrong"}`;
-      marker.textContent = state.correct ? "✓" : "×";
-      marker.setAttribute("aria-label", state.correct ? "Správná odpověď" : "Špatná odpověď");
-      document.getElementById("question-text").appendChild(marker);
+      document.querySelectorAll(".answer").forEach((button, buttonIndex) => {
+        const isCorrectAnswer = buttonIndex === state.correct_index;
+        const marker = document.createElement("span");
+        marker.className =
+          `answer-marker answer-position ${isCorrectAnswer ? "correct" : "wrong"}`;
+        marker.textContent = isCorrectAnswer ? "✓" : "×";
+        marker.setAttribute(
+          "aria-label",
+          isCorrectAnswer ? "Správná odpověď" : "Špatná odpověď"
+        );
+        button.appendChild(marker);
+      });
+
+      questionAutoAdvanceTimeout = window.setTimeout(nextQuestion, 1000);
+    }
+
+    async function timeOutQuestion() {
+      if (questionAnswered) return;
+      questionAnswered = true;
+      const state = await post("/api/timeout");
+      const feedback = document.getElementById("feedback");
+      feedback.textContent = state.feedback;
+      feedback.className = "error";
+      document.getElementById("question-timer").textContent = "Čas vypršel";
+
+      document.querySelectorAll(".answer").forEach((button, buttonIndex) => {
+        button.disabled = true;
+        const isCorrectAnswer = buttonIndex === state.correct_index;
+        const marker = document.createElement("span");
+        marker.className =
+          `answer-marker answer-position ${isCorrectAnswer ? "correct" : "wrong"}`;
+        marker.textContent = isCorrectAnswer ? "✓" : "×";
+        button.appendChild(marker);
+      });
+
+      questionAutoAdvanceTimeout = window.setTimeout(nextQuestion, 1000);
     }
 
     async function nextQuestion() {
+      if (questionTimerInterval !== null) {
+        window.clearInterval(questionTimerInterval);
+        questionTimerInterval = null;
+      }
+      if (questionAutoAdvanceTimeout !== null) {
+        window.clearTimeout(questionAutoAdvanceTimeout);
+        questionAutoAdvanceTimeout = null;
+      }
       const state = await post("/api/next");
       if (state.done) {
         giftsEnabled = false;
@@ -1023,6 +1241,7 @@ WEB_HTML = r"""<!DOCTYPE html>
       document.getElementById("profile-percent").textContent =
         `${state.success_percent.toFixed(0)} %`;
       document.getElementById("profile-gifts").textContent = state.gifts;
+      document.getElementById("profile-time").textContent = state.elapsed_text;
       document.getElementById("success-ring").style.setProperty(
         "--progress",
         `${state.success_percent * 3.6}deg`
@@ -1123,7 +1342,21 @@ class GameHandler(BaseHTTPRequestHandler):
             )
             self.send_json({
                 "correct": correct,
+                "correct_index": question.correct_answer,
                 "feedback": feedback,
+                "gifts": web_game.gifts,
+            })
+            return
+
+        if self.path == "/api/timeout":
+            question = web_questions[web_question_index]
+            correct_answer = chr(ord("A") + question.correct_answer)
+            wrong_answer = (question.correct_answer + 1) % 3
+            web_game.answer(question, wrong_answer)
+            self.send_json({
+                "correct": False,
+                "correct_index": question.correct_answer,
+                "feedback": f"Čas vypršel. Správná odpověď je {correct_answer}. Získáváš 0 dárků.",
                 "gifts": web_game.gifts,
             })
             return
@@ -1131,6 +1364,7 @@ class GameHandler(BaseHTTPRequestHandler):
         if self.path == "/api/next":
             web_question_index += 1
             if web_question_index >= len(web_questions):
+                web_game.finish()
                 self.send_json({
                     "done": True,
                     "name": web_name,
@@ -1178,6 +1412,7 @@ class GameHandler(BaseHTTPRequestHandler):
                 "wrong_answers": web_game.wrong_answers,
                 "success_percent": web_game.success_percent(),
                 "gifts": web_game.gifts,
+                "elapsed_text": web_game.elapsed_text(),
                 "rewards": [reward.name for reward in web_game.selected_rewards],
             })
             return

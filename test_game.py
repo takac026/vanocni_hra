@@ -62,6 +62,13 @@ class ChristmasGameTest(unittest.TestCase):
 
         self.assertEqual(game.gifts, 1)
 
+    def test_elapsed_time_can_be_formatted(self):
+        game = ChristmasGame()
+        game.started_at = 100.0
+        game.finished_at = 165.4
+
+        self.assertEqual(game.elapsed_text(), "1:05")
+
 
 if __name__ == "__main__":
     unittest.main()

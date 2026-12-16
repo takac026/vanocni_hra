@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from random import shuffle
+from time import monotonic
 
 
 @dataclass(frozen=True)
@@ -50,11 +51,26 @@ class ChristmasGame:
         self.answered = 0
         self.wrong_answers = 0
         self.selected_rewards: list[Reward] = []
+        self.started_at = monotonic()
+        self.finished_at: float | None = None
 
     def start(self) -> list[Question]:
         questions = list(QUESTIONS)
         shuffle(questions)
         return questions
+
+    def finish(self) -> None:
+        if self.finished_at is None:
+            self.finished_at = monotonic()
+
+    def elapsed_seconds(self) -> float:
+        end = self.finished_at if self.finished_at is not None else monotonic()
+        return max(0.0, end - self.started_at)
+
+    def elapsed_text(self) -> str:
+        total_seconds = int(round(self.elapsed_seconds()))
+        minutes, seconds = divmod(total_seconds, 60)
+        return f"{minutes}:{seconds:02d}"
 
     def answer(self, question: Question, selected_answer: int) -> bool:
         self.answered += 1
