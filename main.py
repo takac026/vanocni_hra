@@ -1,0 +1,1232 @@
+import tkinter as tk
+import json
+import os
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from tkinter import ttk
+
+from game import ChristmasGame, QUESTIONS, REWARDS
+
+
+class ChristmasApp:
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.root.title("Vánoční kvíz")
+        self.root.geometry("960x700")
+        self.root.minsize(760, 600)
+        self.root.configure(bg="#f8f1df")
+
+        self.game = ChristmasGame()
+        self.questions: list = []
+        self.question_index = 0
+        self.name = ""
+
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("Main.TFrame", background="#f8f1df")
+        style.configure("Title.TLabel", background="#f8f1df", foreground="#b42318", font=("Helvetica", 28, "bold"))
+        style.configure("Heading.TLabel", background="#f8f1df", foreground="#24523a", font=("Helvetica", 18, "bold"))
+        style.configure("Text.TLabel", background="#f8f1df", foreground="#333333", font=("Helvetica", 13))
+        style.configure("Status.TLabel", background="#f8f1df", foreground="#24523a", font=("Helvetica", 12, "bold"))
+        style.configure("Primary.TButton", font=("Helvetica", 13, "bold"), padding=12)
+        style.configure("Answer.TButton", font=("Helvetica", 13), padding=10)
+
+        self.show_name_screen()
+
+    def clear_screen(self) -> ttk.Frame:
+        for widget in self.root.winfo_children():
+            widget.destroy()
+
+        frame = ttk.Frame(self.root, style="Main.TFrame", padding=30)
+        frame.pack(fill="both", expand=True)
+        return frame
+
+    def show_name_screen(self) -> None:
+        frame = self.clear_screen()
+
+        ttk.Label(
+            frame,
+            text="🎄 Vánoční kvízová hra 🎁",
+            style="Title.TLabel",
+            anchor="center",
+        ).pack(pady=(50, 20))
+
+        ttk.Label(
+            frame,
+            text="Jak se jmenuješ?",
+            style="Heading.TLabel",
+            anchor="center",
+        ).pack(pady=(20, 10))
+
+        name_entry = ttk.Entry(frame, font=("Helvetica", 16), justify="center")
+        name_entry.pack(ipadx=25, ipady=8, pady=10)
+        name_entry.focus_set()
+
+        error_label = ttk.Label(frame, text="", style="Text.TLabel", foreground="#b42318")
+        error_label.pack(pady=8)
+
+        def start_game(event=None) -> None:
+            name = name_entry.get().strip()
+            if not name:
+                error_label.configure(text="Prosím zadej své jméno.")
+                return
+            self.name = name
+            self.game = ChristmasGame()
+            self.questions = self.game.start()
+            self.question_index = 0
+            self.show_question()
+
+        ttk.Button(
+            frame,
+            text="Začít hrať",
+            style="Primary.TButton",
+            command=start_game,
+        ).pack(pady=18)
+        name_entry.bind("<Return>", start_game)
+
+    def show_question(self) -> None:
+        frame = self.clear_screen()
+        question = self.questions[self.question_index]
+        number = self.question_index + 1
+
+        header = ttk.Frame(frame, style="Main.TFrame")
+        header.pack(fill="x")
+        ttk.Label(header, text=f"Otázka {number}/15", style="Heading.TLabel").pack(side="left")
+        ttk.Label(header, text=f"🎁 Dárky: {self.game.gifts}", style="Status.TLabel").pack(side="right")
+
+        ttk.Label(
+            frame,
+            text=f"Hráč: {self.name}",
+            style="Status.TLabel",
+        ).pack(pady=(8, 22))
+
+        question_row = ttk.Frame(frame, style="Main.TFrame")
+        question_row.pack(pady=(10, 25))
+        ttk.Label(
+            question_row,
+            text=question.text,
+            style="Heading.TLabel",
+            justify="center",
+            wraplength=520,
+        ).pack(side="left")
+        answer_marker = ttk.Label(
+            question_row,
+            text="",
+            style="Heading.TLabel",
+            width=3,
+            anchor="center",
+        )
+        answer_marker.pack(side="left", padx=(10, 0))
+
+        def answer(selected_answer: int) -> None:
+            for child in frame.winfo_children():
+                if isinstance(child, ttk.Button):
+                    child.configure(state="disabled")
+
+            is_correct = self.game.answer(question, selected_answer)
+            correct_answer = chr(ord("A") + question.correct_answer)
+
+            if is_correct:
+                feedback = f"Správně, {self.name}! Získáváš 1 dárek."
+                color = "#24523a"
+                answer_marker.configure(text="● ✓", foreground="#27a05b")
+            else:
+                feedback = f"Nesprávně. Správná odpověď je {correct_answer}. "
+                feedback += f"Získáváš 0 dárků."
+                color = "#b42318"
+                answer_marker.configure(text="● ×", foreground="#bd3145")
+
+            feedback_label.configure(text=feedback, foreground=color)
+            gift_label.configure(text=f"🎁 Momentálně máš {self.game.gifts} dárků.")
+            next_button.configure(state="normal")
+
+        for option in question.options:
+            ttk.Button(
+                frame,
+                text=option,
+                style="Answer.TButton",
+                command=lambda selected=ord(option[0]) - ord("A"): answer(selected),
+            ).pack(fill="x", pady=6)
+
+        feedback_label = ttk.Label(
+            frame,
+            text="",
+            style="Text.TLabel",
+            justify="center",
+            wraplength=620,
+        )
+        feedback_label.pack(pady=(18, 4))
+
+        gift_label = ttk.Label(frame, text=f"🎁 Momentálně máš {self.game.gifts} dárků.", style="Status.TLabel")
+        gift_label.pack(pady=4)
+
+        def next_question() -> None:
+            self.question_index += 1
+            if self.question_index < len(self.questions):
+                self.show_question()
+            else:
+                self.show_shop()
+
+        next_button = ttk.Button(
+            frame,
+            text="Další otázka",
+            style="Primary.TButton",
+            command=next_question,
+            state="disabled",
+        )
+        next_button.pack(pady=12)
+
+    def show_shop(self) -> None:
+        frame = self.clear_screen()
+
+        ttk.Label(
+            frame,
+            text="🎉 Konec otázek!",
+            style="Title.TLabel",
+            anchor="center",
+        ).pack(pady=(5, 8))
+
+        ttk.Label(
+            frame,
+            text=f"{self.name}, správně jsi odpověděl/a na {self.game.earned_gifts} z 15 otázek.",
+            style="Heading.TLabel",
+        ).pack(pady=4)
+
+        gift_label = ttk.Label(
+            frame,
+            text=f"🎁 Dárky k utracení: {self.game.gifts}",
+            style="Status.TLabel",
+        )
+        gift_label.pack(pady=(8, 16))
+
+        reward_message = ttk.Label(
+            frame,
+            text="",
+            style="Text.TLabel",
+            justify="center",
+        )
+        reward_message.pack(pady=5)
+
+        def buy_reward(reward) -> None:
+            if self.game.buy(reward):
+                reward_message.configure(
+                    text=f"Vyměnil/a jsi dárky za: {reward.name}",
+                    foreground="#24523a",
+                )
+            else:
+                reward_message.configure(
+                    text=f"Na odměnu „{reward.name}“ nemáš dost dárků.",
+                    foreground="#b42318",
+                )
+            gift_label.configure(text=f"🎁 Dárky k utracení: {self.game.gifts}")
+            update_reward_buttons()
+
+        def update_reward_buttons() -> None:
+            for button, reward in reward_buttons:
+                button.configure(state="normal" if reward.cost <= self.game.gifts else "disabled")
+
+        reward_buttons = []
+        for reward in REWARDS:
+            row = ttk.Frame(frame, style="Main.TFrame")
+            row.pack(fill="x", pady=5)
+            ttk.Label(
+                row,
+                text=f"{reward.name}",
+                style="Text.TLabel",
+            ).pack(side="left", expand=True)
+            button = ttk.Button(
+                row,
+                text=f"Získat za {reward.cost} dárků",
+                style="Primary.TButton",
+                command=lambda selected_reward=reward: buy_reward(selected_reward),
+            )
+            button.pack(side="right")
+            reward_buttons.append((button, reward))
+
+        update_reward_buttons()
+
+        ttk.Button(
+            frame,
+            text="Dokončit výběr a zobrazit profil",
+            style="Primary.TButton",
+            command=self.show_profile,
+        ).pack(pady=(12, 4))
+
+        ttk.Button(
+            frame,
+            text="Ukončit hru",
+            style="Primary.TButton",
+            command=self.root.destroy,
+        ).pack(pady=16)
+
+    def show_profile(self) -> None:
+        frame = self.clear_screen()
+
+        ttk.Label(
+            frame,
+            text="✦ Vánoční profil hráče ✦",
+            style="Title.TLabel",
+            anchor="center",
+        ).pack(pady=(10, 24))
+
+        profile = ttk.Frame(frame, style="Main.TFrame", padding=20)
+        profile.pack(fill="both", expand=True)
+
+        stats = (
+            ("Jméno", self.name),
+            ("Správné odpovědi", f"{self.game.earned_gifts} z 15"),
+            ("Špatné odpovědi", str(self.game.wrong_answers)),
+            ("Procentuální úspěšnost", f"{self.game.success_percent():.1f} %"),
+        )
+        for label, value in stats:
+            row = ttk.Frame(profile, style="Main.TFrame")
+            row.pack(fill="x", pady=6)
+            ttk.Label(row, text=label, style="Text.TLabel").pack(side="left")
+            ttk.Label(row, text=value, style="Heading.TLabel").pack(side="right")
+
+        ttk.Separator(profile, orient="horizontal").pack(fill="x", pady=15)
+        ttk.Label(profile, text="Vybrané odměny", style="Heading.TLabel").pack(pady=(0, 8))
+        if self.game.selected_rewards:
+            for reward in self.game.selected_rewards:
+                ttk.Label(
+                    profile,
+                    text=f"🎁 {reward.name}",
+                    style="Text.TLabel",
+                ).pack(pady=3)
+        else:
+            ttk.Label(
+                profile,
+                text="Žádné odměny nebyly vybrány.",
+                style="Text.TLabel",
+            ).pack(pady=3)
+
+        ttk.Button(
+            frame,
+            text="Ukončit hru",
+            style="Primary.TButton",
+            command=self.root.destroy,
+        ).pack(pady=18)
+
+
+WEB_HTML = r"""<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vánoční kvízová hra</title>
+  <style>
+    :root {
+      --forest: #16372a;
+      --emerald: #287557;
+      --mint: #e9f4ee;
+      --cream: #fffaf0;
+      --red: #bd3145;
+      --gold: #e5b95c;
+      --ink: #1d2a25;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(255,244,194,.20), transparent 18rem),
+        radial-gradient(circle at 88% 82%, rgba(190,222,255,.14), transparent 24rem),
+        linear-gradient(145deg, #071d17 0%, #12372a 42%, #1d5542 68%, #742635 100%);
+      color: var(--ink);
+      font-family: Inter, "Segoe UI", Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(115deg, transparent 0 56%, rgba(255,255,255,.035) 56% 56.5%, transparent 56.5%),
+        radial-gradient(circle, rgba(255,255,255,.62) 0 1px, transparent 1.5px) 0 0 / 42px 42px,
+        radial-gradient(circle, rgba(255,255,255,.38) 0 1px, transparent 1.5px) 14px 19px / 67px 67px;
+      animation: snowDrift 18s linear infinite;
+    }
+    .background-scenery {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .moon {
+      position: absolute;
+      width: 118px;
+      height: 118px;
+      right: 7%;
+      top: 8%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 34%, #fffdf2 0 7%, #f6ecc0 20%, #d8c98e 58%, rgba(216,201,142,.2) 70%);
+      box-shadow: 0 0 36px rgba(255,246,195,.42);
+      opacity: .88;
+    }
+    .snow-hill {
+      position: absolute;
+      width: 75vw;
+      height: 30vh;
+      left: -14vw;
+      bottom: -18vh;
+      border-radius: 50%;
+      background: linear-gradient(160deg, #eaf4ef, #a9c9bb);
+      opacity: .42;
+      transform: rotate(4deg);
+    }
+    .snow-hill.two {
+      width: 82vw;
+      left: auto;
+      right: -28vw;
+      bottom: -20vh;
+      transform: rotate(-7deg);
+      background: linear-gradient(160deg, #edf5f1, #92b9a5);
+      opacity: .34;
+    }
+    .background-pines,
+    .background-pines::before,
+    .background-pines::after {
+      position: absolute;
+      bottom: 4%;
+      left: 3%;
+      width: 0;
+      height: 0;
+      border-left: 34px solid transparent;
+      border-right: 34px solid transparent;
+      border-bottom: 110px solid rgba(7,48,34,.72);
+      filter: drop-shadow(13px 0 0 rgba(7,48,34,.55));
+    }
+    .background-pines::before,
+    .background-pines::after {
+      content: "";
+      bottom: -105px;
+      left: 86px;
+      transform: scale(.78);
+      opacity: .72;
+    }
+    .background-pines::after {
+      left: -76px;
+      transform: scale(.62);
+    }
+    .background-pines.right {
+      left: auto;
+      right: 11%;
+      transform: scale(1.2);
+      opacity: .68;
+    }
+    .frame-shell {
+      position: relative;
+      z-index: 3;
+      width: min(980px, calc(100vw - 48px));
+      padding: 18px;
+      border-radius: 38px;
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.98), rgba(246,237,210,.96)),
+        #fffaf0;
+      border: 3px solid rgba(229,185,92,.95);
+      box-shadow:
+        0 0 0 8px rgba(22,55,42,.88),
+        0 0 0 12px rgba(229,185,92,.72),
+        0 28px 90px rgba(3,19,13,.58);
+    }
+    .frame-shell::before,
+    .frame-shell::after {
+      content: "❄";
+      position: absolute;
+      z-index: 5;
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #fff;
+      background: linear-gradient(135deg, #bd3145, #84253a);
+      border: 3px solid #f2c96f;
+      box-shadow: 0 8px 18px rgba(0,0,0,.28);
+      font-size: 24px;
+    }
+    .frame-shell::before { left: -20px; top: -22px; }
+    .frame-shell::after { right: -20px; bottom: -22px; }
+    .card {
+      width: 100%;
+      max-height: calc(100vh - 116px);
+      overflow-y: auto;
+      background: rgba(255,250,240,.97);
+      border: 7px solid rgba(255,250,240,.96);
+      outline: 3px solid rgba(229,185,92,.95);
+      outline-offset: -14px;
+      border-radius: 28px;
+      box-shadow: 0 28px 80px rgba(5,25,17,.38);
+      padding: clamp(24px, 5vw, 44px);
+      text-align: center;
+      backdrop-filter: blur(16px);
+    }
+    .card::before,
+    .card::after {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: 34px;
+    }
+    .card::before {
+      inset: 10px;
+      border: 2px dotted rgba(229,185,92,.66);
+      box-shadow: inset 0 0 0 5px rgba(40,117,87,.10);
+    }
+    .card::after {
+      display: none;
+    }
+    h1 {
+      color: var(--red);
+      margin: 0 0 12px;
+      font-size: clamp(28px, 5vw, 44px);
+      letter-spacing: -.04em;
+    }
+    h2 { color: var(--forest); margin: 10px 0; }
+    input {
+      width: min(420px, 100%);
+      padding: 15px 18px;
+      font-size: 17px;
+      text-align: center;
+      border: 2px solid #cbd9d1;
+      border-radius: 14px;
+      background: white;
+      outline: none;
+    }
+    input:focus { border-color: var(--emerald); box-shadow: 0 0 0 4px rgba(40,117,87,.12); }
+    button {
+      width: 100%;
+      margin: 8px 0;
+      padding: 14px 18px;
+      border: 0;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--emerald), var(--forest));
+      color: white;
+      font-size: 15px;
+      font-weight: 750;
+      cursor: pointer;
+      transition: transform .15s ease, box-shadow .15s ease, opacity .15s ease;
+    }
+    button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(22,55,42,.20); }
+    button:disabled { background: #b9c2bd; cursor: not-allowed; opacity: .75; }
+    .answer { background: white; color: var(--forest); border: 2px solid #bdd1c5; }
+    .answer:hover { background: var(--mint); }
+    .status { color: var(--emerald); font-weight: 800; }
+    .error { color: var(--red); font-weight: 800; }
+    .hidden { display: none; }
+    .decor-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .card { position: relative; z-index: 2; }
+    .decoration {
+      position: absolute;
+      user-select: none;
+      pointer-events: none;
+      filter: drop-shadow(0 8px 8px rgba(0,0,0,.15));
+      animation: floatDecoration var(--duration, 12s) ease-in-out infinite alternate;
+    }
+    .ornament {
+      width: var(--size, 42px);
+      height: var(--size, 42px);
+      border-radius: 50%;
+      background: var(--ornament, #d94a5c);
+      border: 3px solid rgba(255,255,255,.65);
+      box-shadow: inset -8px -8px 14px rgba(0,0,0,.12), inset 8px 8px 10px rgba(255,255,255,.25);
+    }
+    .ornament::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: -10px;
+      width: 10px;
+      height: 10px;
+      transform: translateX(-50%);
+      border-radius: 3px;
+      background: #e5b95c;
+    }
+    .gingerbread {
+      font-size: var(--size, 44px);
+      line-height: 1;
+      transform-origin: center;
+    }
+    .snowflake,
+    .candy,
+    .pine,
+    .bell,
+    .star {
+      font-size: var(--size, 38px);
+      line-height: 1;
+      text-shadow: 0 5px 10px rgba(0,0,0,.18);
+    }
+    .candy { filter: drop-shadow(0 7px 7px rgba(0,0,0,.17)); }
+    .pine { filter: saturate(.9) drop-shadow(0 8px 8px rgba(0,0,0,.18)); }
+    .bell { filter: sepia(.15) drop-shadow(0 8px 8px rgba(0,0,0,.17)); }
+    .flying-gift {
+      position: absolute;
+      z-index: 3;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: transparent;
+      font-size: 38px;
+      line-height: 48px;
+      pointer-events: auto;
+      cursor: pointer;
+      filter: drop-shadow(0 8px 12px rgba(0,0,0,.28));
+      animation: giftFloat var(--duration, 7s) ease-in-out infinite alternate;
+    }
+    .flying-gift:hover {
+      transform: scale(1.18) rotate(5deg);
+      box-shadow: none;
+    }
+    .collected {
+      animation: collectGift .35s ease-out forwards;
+      pointer-events: none;
+    }
+    @keyframes floatDecoration {
+      from { transform: translate3d(-10px, -13px, 0) rotate(calc(var(--rotation, 0deg) - 8deg)); }
+      to { transform: translate3d(14px, 16px, 0) rotate(calc(var(--rotation, 0deg) + 10deg)); }
+    }
+    @keyframes giftFloat {
+      from { margin-left: -14px; margin-top: -10px; transform: rotate(-7deg); }
+      to { margin-left: 14px; margin-top: 12px; transform: rotate(8deg); }
+    }
+    @keyframes collectGift {
+      to { transform: scale(.15) translateY(-50px); opacity: 0; }
+    }
+    .plus-one {
+      position: absolute;
+      z-index: 10;
+      color: #fff;
+      font-size: 28px;
+      font-weight: 900;
+      text-shadow:
+        0 2px 0 #16372a,
+        0 4px 12px rgba(22,55,42,.55);
+      pointer-events: none;
+      animation: plusOneFloat 1s ease-out forwards;
+    }
+    @keyframes plusOneFloat {
+      0% { opacity: 0; transform: translate(-50%, 8px) scale(.65); }
+      20% { opacity: 1; transform: translate(-50%, -4px) scale(1.12); }
+      100% { opacity: 0; transform: translate(-50%, -58px) scale(.9); }
+    }
+    .answer-marker {
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      margin-left: 10px;
+      border-radius: 50%;
+      color: #fff;
+      font-size: 18px;
+      font-weight: 900;
+      vertical-align: middle;
+      box-shadow: 0 4px 10px rgba(22,55,42,.15);
+    }
+    .answer-marker.correct {
+      background: #27a05b;
+      border: 2px solid #b9edca;
+    }
+    .answer-marker.wrong {
+      background: #bd3145;
+      border: 2px solid #ffd0d7;
+    }
+    @keyframes snowDrift {
+      from { transform: translate3d(0, -20px, 0); }
+      to { transform: translate3d(34px, 20px, 0); }
+    }
+    .top-status {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .status-chip {
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--mint);
+      color: var(--forest);
+      font-weight: 800;
+    }
+    .shop-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin: 10px 0;
+      padding: 12px 14px;
+      border: 1px solid #dde8e1;
+      border-radius: 14px;
+      background: white;
+    }
+    .shop-row span { text-align: left; font-weight: 700; }
+    .shop-row button { width: auto; min-width: 150px; margin: 0; }
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin: 20px 0;
+    }
+    .profile-card {
+      padding: 18px 12px;
+      border-radius: 16px;
+      background: var(--mint);
+      border: 1px solid #cce2d5;
+    }
+    .profile-card strong {
+      display: block;
+      margin-top: 6px;
+      color: var(--forest);
+      font-size: 22px;
+    }
+    .reward-list {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+    .reward-pill {
+      border-radius: 999px;
+      background: #fff3ca;
+      border: 1px solid #e9cb7e;
+      color: #725319;
+      padding: 9px 13px;
+      font-weight: 800;
+    }
+    .success-ring {
+      width: 130px;
+      height: 130px;
+      margin: 18px auto;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: conic-gradient(var(--emerald) var(--progress), #dce8e1 0);
+      position: relative;
+    }
+    .success-ring::before {
+      content: "";
+      position: absolute;
+      inset: 11px;
+      border-radius: 50%;
+      background: var(--cream);
+    }
+    .success-ring span { position: relative; font-size: 28px; font-weight: 900; color: var(--forest); }
+    @media (max-width: 620px) {
+      body { padding: 12px; }
+      .frame-shell {
+        width: calc(100vw - 24px);
+        padding: 11px;
+        border-radius: 26px;
+      }
+      .card { max-height: calc(100vh - 24px); border-radius: 20px; }
+      .top-status, .profile-grid { grid-template-columns: 1fr 1fr; }
+      .shop-row { align-items: stretch; flex-direction: column; }
+      .shop-row button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="decor-layer" id="decor-layer" aria-hidden="true"></div>
+  <div class="background-scenery" aria-hidden="true">
+    <div class="moon"></div>
+    <div class="snow-hill"></div>
+    <div class="snow-hill two"></div>
+    <div class="background-pines"></div>
+    <div class="background-pines right"></div>
+  </div>
+  <div class="frame-shell">
+  <main class="card">
+    <section id="name-screen">
+      <h1>🎄 Vánoční kvízová hra 🎁</h1>
+      <h2>Jak se jmenuješ?</h2>
+      <input id="name" type="text" autocomplete="name" placeholder="Tvé jméno">
+      <p id="name-error" class="error"></p>
+      <button id="start">Začít hrať</button>
+    </section>
+
+    <section id="game-screen" class="hidden">
+      <div class="top-status">
+        <div class="status-chip" id="question-number"></div>
+        <div class="status-chip" id="player"></div>
+        <div class="status-chip" id="gifts"></div>
+      </div>
+      <h2 id="question-text"></h2>
+      <div id="answers"></div>
+      <p id="feedback"></p>
+      <button id="next" disabled>Další otázka</button>
+    </section>
+
+    <section id="shop-screen" class="hidden">
+      <h1>🎉 Konec otázek!</h1>
+      <h2 id="result"></h2>
+      <p class="status" id="shop-gifts"></p>
+      <div id="shop"></div>
+      <p id="shop-message"></p>
+      <button id="finish">Dokončit výběr a zobrazit profil</button>
+    </section>
+
+    <section id="profile-screen" class="hidden">
+      <h1>✦ Vánoční profil hráče ✦</h1>
+      <h2 id="profile-name"></h2>
+      <div class="success-ring" id="success-ring"><span id="profile-percent"></span></div>
+      <div class="profile-grid">
+        <div class="profile-card">Správné odpovědi<strong id="profile-correct"></strong></div>
+        <div class="profile-card">Špatné odpovědi<strong id="profile-wrong"></strong></div>
+        <div class="profile-card">Úspěšnost<strong id="profile-success"></strong></div>
+        <div class="profile-card">Zbývající dárky<strong id="profile-gifts"></strong></div>
+      </div>
+      <h2>Vybrané odměny</h2>
+      <div class="reward-list" id="profile-rewards"></div>
+      <button onclick="location.reload()">Hrát znovu</button>
+    </section>
+  </main>
+  </div>
+  <script>
+    const nameScreen = document.getElementById("name-screen");
+    const gameScreen = document.getElementById("game-screen");
+    const shopScreen = document.getElementById("shop-screen");
+    const profileScreen = document.getElementById("profile-screen");
+    const nameInput = document.getElementById("name");
+    const decorLayer = document.getElementById("decor-layer");
+    let giftSpawnInterval = null;
+    let giftsEnabled = true;
+
+    const decorationItems = [
+      ["ornament", "12%", "18%", "#bd3145", "48px", "9s", "-18deg"],
+      ["gingerbread", "83%", "14%", null, "52px", "11s", "14deg"],
+      ["ornament", "88%", "72%", "#e5b95c", "38px", "8s", "32deg"],
+      ["gingerbread", "8%", "78%", null, "46px", "13s", "-24deg"],
+      ["ornament", "91%", "38%", "#287557", "56px", "10s", "10deg"],
+      ["ornament", "5%", "48%", "#4a78c2", "34px", "12s", "-42deg"],
+      ["gingerbread", "75%", "88%", null, "42px", "9s", "20deg"],
+      ["pine", "20%", "8%", null, "44px", "13s", "-12deg"],
+      ["bell", "68%", "7%", null, "39px", "9s", "16deg"],
+      ["star", "96%", "24%", null, "34px", "11s", "-8deg"],
+      ["snowflake", "3%", "27%", null, "36px", "15s", "24deg"],
+      ["candy", "16%", "91%", null, "40px", "10s", "-31deg"],
+      ["ornament", "27%", "86%", "#e7d3a2", "42px", "14s", "44deg"],
+      ["bell", "94%", "55%", null, "46px", "12s", "-15deg"],
+      ["star", "72%", "93%", null, "35px", "8s", "28deg"],
+      ["snowflake", "8%", "12%", null, "31px", "16s", "-20deg"],
+      ["candy", "86%", "90%", null, "38px", "11s", "38deg"],
+      ["pine", "58%", "4%", null, "42px", "10s", "8deg"],
+      ["ornament", "42%", "94%", "#8e3040", "36px", "12s", "-35deg"],
+      ["gingerbread", "31%", "5%", null, "36px", "14s", "36deg"],
+      ["snowflake", "2%", "68%", null, "44px", "12s", "-28deg"],
+      ["candy", "97%", "8%", null, "34px", "15s", "15deg"],
+      ["star", "20%", "67%", null, "31px", "10s", "-40deg"],
+      ["bell", "62%", "91%", null, "43px", "13s", "22deg"],
+      ["pine", "78%", "61%", null, "35px", "11s", "-22deg"],
+      ["ornament", "48%", "3%", "#d94a5c", "32px", "9s", "18deg"],
+      ["snowflake", "93%", "82%", null, "41px", "14s", "50deg"],
+      ["gingerbread", "53%", "96%", null, "38px", "12s", "-16deg"]
+    ];
+
+    function spawnDecorations() {
+      const symbols = {
+        gingerbread: "🍪",
+        pine: "🎄",
+        bell: "🔔",
+        star: "⭐",
+        snowflake: "❄️",
+        candy: "🍭"
+      };
+      decorationItems.forEach(([kind, left, top, color, size, duration, rotation]) => {
+        const element = document.createElement("span");
+        element.className = kind === "ornament"
+          ? "decoration ornament"
+          : `decoration ${kind}`;
+        element.textContent = kind === "ornament" ? "" : symbols[kind];
+        element.style.left = left;
+        element.style.top = top;
+        element.style.setProperty("--size", size);
+        element.style.setProperty("--duration", duration);
+        element.style.setProperty("--rotation", rotation);
+        if (color) element.style.setProperty("--ornament", color);
+        decorLayer.appendChild(element);
+      });
+    }
+
+    function spawnGift() {
+      if (!giftsEnabled) return;
+      if (document.querySelectorAll(".flying-gift").length >= 3) return;
+      const gift = document.createElement("button");
+      gift.type = "button";
+      gift.className = "flying-gift";
+      gift.textContent = "🎁";
+      gift.setAttribute("aria-label", "Sebrat dárek");
+      gift.style.left = `${8 + Math.random() * 84}%`;
+      gift.style.top = `${10 + Math.random() * 76}%`;
+      gift.style.setProperty("--duration", `${5 + Math.random() * 5}s`);
+      gift.onclick = collectGift;
+      decorLayer.appendChild(gift);
+      window.setTimeout(() => {
+        if (gift.isConnected) gift.remove();
+      }, 18000);
+    }
+
+    async function collectGift(event) {
+      const gift = event.currentTarget;
+      gift.classList.add("collected");
+      gift.disabled = true;
+      const plusOne = document.createElement("span");
+      plusOne.className = "plus-one";
+      plusOne.textContent = "+1";
+      plusOne.style.left = gift.style.left;
+      plusOne.style.top = gift.style.top;
+      decorLayer.appendChild(plusOne);
+      window.setTimeout(() => plusOne.remove(), 1000);
+      const state = await post("/api/collect-gift");
+      window.setTimeout(() => gift.remove(), 350);
+      document.getElementById("gifts").textContent = `🎁 Dárky: ${state.gifts}`;
+      document.getElementById("shop-gifts").textContent =
+        `🎁 Dárky k utracení: ${state.gifts}`;
+      if (!shopScreen.classList.contains("hidden")) renderShop(state);
+    }
+
+    spawnDecorations();
+    giftSpawnInterval = window.setInterval(spawnGift, 8500);
+    window.setTimeout(spawnGift, 1600);
+
+    async function post(url, body = {}) {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body)
+      });
+      return response.json();
+    }
+
+    async function start() {
+      const name = nameInput.value.trim();
+      if (!name) {
+        document.getElementById("name-error").textContent = "Prosím zadej své jméno.";
+        return;
+      }
+      const state = await post("/api/start", {name});
+      nameScreen.classList.add("hidden");
+      gameScreen.classList.remove("hidden");
+      renderQuestion(state);
+    }
+
+    function renderQuestion(state) {
+      document.getElementById("question-number").textContent =
+        `Otázka ${state.question_index + 1}/15`;
+      document.getElementById("player").textContent = `Hráč: ${state.name}`;
+      document.getElementById("gifts").textContent = `🎁 Dárky: ${state.gifts}`;
+      document.getElementById("question-text").textContent = state.question.text;
+      document.getElementById("feedback").textContent = "";
+      document.getElementById("next").disabled = true;
+
+      const answers = document.getElementById("answers");
+      answers.replaceChildren();
+      state.question.options.forEach((option, index) => {
+        const button = document.createElement("button");
+        button.className = "answer";
+        button.textContent = option;
+        button.onclick = () => answer(index);
+        answers.appendChild(button);
+      });
+    }
+
+    async function answer(index) {
+      const state = await post("/api/answer", {index});
+      const feedback = document.getElementById("feedback");
+      feedback.textContent = state.feedback;
+      feedback.className = state.correct ? "status" : "error";
+      document.getElementById("gifts").textContent = `🎁 Dárky: ${state.gifts}`;
+      document.querySelectorAll(".answer").forEach(button => button.disabled = true);
+      document.getElementById("next").disabled = false;
+
+      const marker = document.createElement("span");
+      marker.className = `answer-marker ${state.correct ? "correct" : "wrong"}`;
+      marker.textContent = state.correct ? "✓" : "×";
+      marker.setAttribute("aria-label", state.correct ? "Správná odpověď" : "Špatná odpověď");
+      document.getElementById("question-text").appendChild(marker);
+    }
+
+    async function nextQuestion() {
+      const state = await post("/api/next");
+      if (state.done) {
+        giftsEnabled = false;
+        if (giftSpawnInterval !== null) {
+          window.clearInterval(giftSpawnInterval);
+          giftSpawnInterval = null;
+        }
+        document.querySelectorAll(".flying-gift").forEach(gift => gift.remove());
+        gameScreen.classList.add("hidden");
+        shopScreen.classList.remove("hidden");
+        renderShop(state);
+      } else {
+        renderQuestion(state);
+      }
+    }
+
+    function renderShop(state) {
+      document.getElementById("result").textContent =
+        `${state.name}, správně jsi odpověděl/a na ${state.earned_gifts} z 15 otázek.`;
+      document.getElementById("shop-gifts").textContent =
+        `🎁 Dárky k utracení: ${state.gifts}`;
+      const shop = document.getElementById("shop");
+      shop.replaceChildren();
+      state.rewards.forEach((reward, index) => {
+        const row = document.createElement("div");
+        row.className = "shop-row";
+        const label = document.createElement("span");
+        label.textContent = `${reward.name} – ${reward.cost} dárků`;
+        const button = document.createElement("button");
+        button.textContent = "Získat";
+        button.disabled = reward.cost > state.gifts;
+        button.onclick = () => buy(index);
+        row.append(label, button);
+        shop.appendChild(row);
+      });
+    }
+
+    async function buy(index) {
+      const state = await post("/api/buy", {index});
+      document.getElementById("shop-gifts").textContent =
+        `🎁 Dárky k utracení: ${state.gifts}`;
+      const message = document.getElementById("shop-message");
+      message.textContent = state.message;
+      message.className = state.success ? "status" : "error";
+      renderShop(state);
+    }
+
+    async function finishProfile() {
+      const state = await post("/api/profile");
+      shopScreen.classList.add("hidden");
+      profileScreen.classList.remove("hidden");
+      document.getElementById("profile-name").textContent = state.name;
+      document.getElementById("profile-correct").textContent =
+        `${state.correct_answers} z 15`;
+      document.getElementById("profile-wrong").textContent = state.wrong_answers;
+      document.getElementById("profile-success").textContent =
+        `${state.success_percent.toFixed(1)} %`;
+      document.getElementById("profile-percent").textContent =
+        `${state.success_percent.toFixed(0)} %`;
+      document.getElementById("profile-gifts").textContent = state.gifts;
+      document.getElementById("success-ring").style.setProperty(
+        "--progress",
+        `${state.success_percent * 3.6}deg`
+      );
+
+      const rewardList = document.getElementById("profile-rewards");
+      rewardList.replaceChildren();
+      if (state.rewards.length === 0) {
+        const empty = document.createElement("span");
+        empty.className = "reward-pill";
+        empty.textContent = "Žádné odměny nebyly vybrány";
+        rewardList.appendChild(empty);
+      } else {
+        state.rewards.forEach(reward => {
+          const pill = document.createElement("span");
+          pill.className = "reward-pill";
+          pill.textContent = `🎁 ${reward}`;
+          rewardList.appendChild(pill);
+        });
+      }
+    }
+
+    document.getElementById("start").onclick = start;
+    nameInput.addEventListener("keydown", event => {
+      if (event.key === "Enter") start();
+    });
+    document.getElementById("next").onclick = nextQuestion;
+    document.getElementById("finish").onclick = finishProfile;
+  </script>
+</body>
+</html>
+"""
+
+
+web_game = ChristmasGame()
+web_name = ""
+web_questions = []
+web_question_index = 0
+web_feedback = ""
+
+
+class GameHandler(BaseHTTPRequestHandler):
+    def send_json(self, data: dict, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path != "/":
+            self.send_error(404)
+            return
+        body = WEB_HTML.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self) -> None:
+        global web_game, web_name, web_questions, web_question_index
+
+        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except json.JSONDecodeError:
+            self.send_json({"error": "Neplatný JSON"}, 400)
+            return
+
+        if self.path == "/api/start":
+            web_name = str(payload.get("name", "")).strip()
+            if not web_name:
+                self.send_json({"error": "Chybí jméno"}, 400)
+                return
+            web_game = ChristmasGame()
+            web_questions = web_game.start()
+            web_question_index = 0
+            question = web_questions[0]
+            self.send_json({
+                "name": web_name,
+                "gifts": web_game.gifts,
+                "question_index": web_question_index,
+                "question": {"text": question.text, "options": question.options},
+            })
+            return
+
+        if self.path == "/api/answer":
+            question = web_questions[web_question_index]
+            index = int(payload.get("index", -1))
+            correct = web_game.answer(question, index)
+            correct_answer = chr(ord("A") + question.correct_answer)
+            feedback = (
+                f"Správně, {web_name}! Získáváš 1 dárek."
+                if correct
+                else f"Nesprávně. Správná odpověď je {correct_answer}. Získáváš 0 dárků."
+            )
+            self.send_json({
+                "correct": correct,
+                "feedback": feedback,
+                "gifts": web_game.gifts,
+            })
+            return
+
+        if self.path == "/api/next":
+            web_question_index += 1
+            if web_question_index >= len(web_questions):
+                self.send_json({
+                    "done": True,
+                    "name": web_name,
+                    "gifts": web_game.gifts,
+                    "earned_gifts": web_game.earned_gifts,
+                    "rewards": [{"name": reward.name, "cost": reward.cost} for reward in REWARDS],
+                })
+                return
+            question = web_questions[web_question_index]
+            self.send_json({
+                "done": False,
+                "name": web_name,
+                "gifts": web_game.gifts,
+                "question_index": web_question_index,
+                "question": {"text": question.text, "options": question.options},
+            })
+            return
+
+        if self.path == "/api/buy":
+            index = int(payload.get("index", -1))
+            if not 0 <= index < len(REWARDS):
+                self.send_json({"error": "Neplatná odměna"}, 400)
+                return
+            reward = REWARDS[index]
+            success = web_game.buy(reward)
+            message = (
+                f"Vyměnil/a jsi dárky za: {reward.name}"
+                if success
+                else f"Na odměnu „{reward.name}“ nemáš dost dárků."
+            )
+            self.send_json({
+                "success": success,
+                "message": message,
+                "name": web_name,
+                "gifts": web_game.gifts,
+                "earned_gifts": web_game.earned_gifts,
+                "rewards": [{"name": item.name, "cost": item.cost} for item in REWARDS],
+            })
+            return
+
+        if self.path == "/api/profile":
+            self.send_json({
+                "name": web_name,
+                "correct_answers": web_game.earned_gifts,
+                "wrong_answers": web_game.wrong_answers,
+                "success_percent": web_game.success_percent(),
+                "gifts": web_game.gifts,
+                "rewards": [reward.name for reward in web_game.selected_rewards],
+            })
+            return
+
+        if self.path == "/api/collect-gift":
+            web_game.collect_gift()
+            self.send_json({
+                "success": True,
+                "name": web_name,
+                "gifts": web_game.gifts,
+                "earned_gifts": web_game.earned_gifts,
+                "rewards": [{"name": item.name, "cost": item.cost} for item in REWARDS],
+            })
+            return
+
+        self.send_error(404)
+
+    def log_message(self, format: str, *args) -> None:
+        return
+
+
+def play_web() -> None:
+    host = "0.0.0.0"
+    port = 8000
+    server = ThreadingHTTPServer((host, port), GameHandler)
+    url = f"http://127.0.0.1:{port}"
+    print(f"Vánoční hra běží na: {url}")
+    print("Otevři tento adresu v prohlížeči.")
+    webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def play() -> None:
+    if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            play_web()
+            return
+        ChristmasApp(root)
+        root.mainloop()
+    else:
+        play_web()
+
+
+if __name__ == "__main__":
+    play()
